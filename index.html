@@ -1,0 +1,1449 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>2D Minecraft Survival - 10 Kişilik P2P Co-Op</title>
+  <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-touch-callout: none; }
+    body, html { width: 100%; height: 100%; overflow: hidden; background: #050508; font-family: 'Courier New', monospace; touch-action: none; }
+    #game-container { position: relative; width: 100vw; height: 100vh; display: flex; align-items: center; justify-content: center; }
+    canvas { display: block; image-rendering: pixelated; width: 100vw; height: 100vh; position: absolute; top: 0; left: 0; z-index: 1; }
+
+    #ui-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 10; display: none; }
+    
+    #hud {
+      position: absolute; top: 10px; left: 10px; display: flex; flex-direction: column; gap: 4px;
+      color: white; font-weight: bold; text-shadow: 2px 2px 0 #000; font-size: 12px; pointer-events: auto;
+    }
+
+    #hotbar {
+      position: absolute; bottom: 15px; left: 50%; transform: translateX(-50%);
+      display: flex; gap: 4px; background: rgba(0,0,0,0.75); padding: 4px; border-radius: 8px; border: 2px solid #555; pointer-events: auto; z-index: 15;
+    }
+    
+    .slot {
+      width: clamp(36px, 6vw, 48px); height: clamp(36px, 6vw, 48px); background: #8b8b8b; border: 2px inset #fff;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      font-size: 8px; font-weight: bold; position: relative; text-align: center;
+      border-radius: 4px; cursor: pointer;
+    }
+    .slot.active { border-color: #ffeb3b; border-style: solid; background: rgba(255,255,255,0.3); }
+
+    .item-count { position: absolute; bottom: 1px; right: 2px; font-size: 10px; color: #ffeb3b; text-shadow: 1px 1px 0 #000; pointer-events: none; }
+    .slot-num { position: absolute; top: 1px; left: 2px; font-size: 8px; color: #ccc; text-shadow: 1px 1px 0 #000; pointer-events: none; }
+
+    #cursor-item {
+      position: absolute; width: 36px; height: 36px; pointer-events: none; z-index: 1000;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      transform: translate(-50%, -50%);
+    }
+
+    #touch-controls { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 20; display: none; }
+    .touch-btn {
+      position: absolute; background: rgba(255,255,255,0.2); border: 2px solid rgba(255,255,255,0.5);
+      color: white; font-size: 18px; font-weight: bold; border-radius: 50%; width: 50px; height: 50px;
+      display: flex; align-items: center; justify-content: center; pointer-events: auto; cursor: pointer;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.4); user-select: none;
+    }
+    .touch-btn:active { background: rgba(255,255,255,0.4); transform: scale(0.95); }
+
+    #btn-left { bottom: 15px; left: 15px; }
+    #btn-right { bottom: 15px; left: 75px; }
+    #btn-jump { bottom: 75px; left: 45px; }
+    #btn-inv { top: 10px; right: 10px; width: 42px; height: 42px; font-size: 14px; border-radius: 8px; pointer-events: auto; }
+    #btn-focus { top: 10px; right: 60px; width: 42px; height: 42px; font-size: 14px; border-radius: 8px; background: rgba(156, 39, 176, 0.4); pointer-events: auto; }
+
+    .modal-screen {
+      position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      background: #c6c6c6; border: 3px solid #373737; border-radius: 6px;
+      padding: 10px; display: none; flex-direction: column; gap: 8px;
+      z-index: 500; pointer-events: auto; box-shadow: 0 0 30px rgba(0,0,0,0.9); color: #222;
+      max-width: 95vw; max-height: 90vh; overflow: auto;
+    }
+    .title { font-weight: bold; font-size: 12px; text-transform: uppercase; display: flex; justify-content: space-between; align-items: center; }
+    .container-box { display: flex; align-items: center; gap: 10px; background: #8b8b8b; padding: 8px; border-radius: 4px; }
+    .grid-2x2 { display: grid; grid-template-columns: repeat(2, minmax(32px, 40px)); gap: 4px; }
+    .grid-3x3 { display: grid; grid-template-columns: repeat(3, minmax(32px, 40px)); gap: 4px; }
+    .grid-inv { display: grid; grid-template-columns: repeat(8, minmax(32px, 40px)); gap: 4px; }
+
+    .split-toggle-btn {
+      background: #555; color: #fff; border: 1px solid #222; padding: 2px 6px;
+      font-size: 9px; font-weight: bold; border-radius: 4px; cursor: pointer;
+    }
+    .split-toggle-btn.active { background: #e91e63; border-color: #fff; }
+
+    .menu-overlay {
+      position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+      background: rgba(10, 10, 20, 0.95); display: flex; flex-direction: column;
+      align-items: center; justify-content: center; z-index: 9999; color: white; gap: 8px; padding: 10px;
+      pointer-events: auto;
+    }
+    .menu-btn {
+      background: #4CAF50; color: white; font-size: 14px; font-weight: bold;
+      padding: 10px 16px; border: 2px solid #fff; border-radius: 6px;
+      cursor: pointer; font-family: 'Courier New', monospace; width: 280px; text-align: center;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.6); transition: 0.2s; pointer-events: auto; z-index: 10000;
+    }
+    .menu-btn:hover { background: #45a049; transform: scale(1.02); }
+
+    .color-box {
+      width: 32px; height: 32px; border: 2px solid #fff; cursor: pointer; border-radius: 4px; display: inline-block;
+    }
+    .color-box.selected { border-color: #ffeb3b; transform: scale(1.1); }
+  </style>
+</head>
+<body>
+
+<div id="game-container" oncontextmenu="return false;">
+  <canvas id="gameCanvas"></canvas>
+  <div id="cursor-item"></div>
+
+  <!-- ANA EKRAN MENÜSÜ -->
+  <div id="main-menu" class="menu-overlay">
+    <h1 style="font-size: 32px; color: #ffd700; text-shadow: 2px 2px 0 #000;">2D MINECRAFT</h1>
+    <button class="menu-btn" onclick="toggleFocusMode()" style="background: #9c27b0;">👁️ Odak Modu (Tam Ekran)</button>
+    <button class="menu-btn" onclick="openSlotMenu('new')">Tek Oyunculu Başla</button>
+    <button class="menu-btn" onclick="startLocalCoopGame()" style="background: #00bcd4;">👥 Aynı Ekran 2 Kişilik</button>
+    <button class="menu-btn" onclick="createOnlineRoom()" style="background: #e91e63;">🌐 10 Kişilik Online Oda Kur</button>
+    <button class="menu-btn" onclick="joinOnlineRoom()" style="background: #ff5722;">🔗 Online Odaya Katıl</button>
+    <button class="menu-btn" onclick="openSlotMenu('load')" style="background: #2196F3;">Kayıt Yükle</button>
+    <button class="menu-btn" onclick="openSpeedrunMenu()" style="background: #ff9800;">⏱️ Speedrun Modu</button>
+    <button class="menu-btn" onclick="openLeaderboard()" style="background: #673ab7;">🏆 Skor Tablosu</button>
+    <button class="menu-btn" onclick="openCustomization()" style="background: #607d8b;">Karakter Düzenle</button>
+  </div>
+
+  <div id="speedrun-menu" class="menu-overlay" style="display: none;">
+    <h2 style="color: #ffd700; font-size: 18px;">Speedrun Kategorisi Seç</h2>
+    <button class="menu-btn" onclick="startSpeedrunGame('all_pickaxes')">Tüm Kazmaları Üret</button>
+    <button class="menu-btn" onclick="startSpeedrunGame('diamond_gear')">Full Elmas Set & Aletler</button>
+    <button class="menu-btn" onclick="backToMain()" style="background: #f44336; margin-top: 5px;">Geri</button>
+  </div>
+
+  <div id="leaderboard-menu" class="menu-overlay" style="display: none;">
+    <h2 style="color: #ffd700; font-size: 18px;">🏆 EN İYİ DERECELER</h2>
+    <div id="leaderboard-content" style="background: rgba(0,0,0,0.5); padding: 15px; border-radius: 8px; width: 280px; text-align: left; font-size: 12px; line-height: 1.4;">
+      Yükleniyor...
+    </div>
+    <button class="menu-btn" onclick="backToMain()" style="margin-top: 5px;">Geri</button>
+  </div>
+
+  <div id="win-screen" class="menu-overlay" style="display: none; background: rgba(0,0,0,0.95);">
+    <h1 style="font-size: 32px; color: #4CAF50; text-shadow: 2px 2px 0 #000;">🎉 TEBRİKLER! OYUNU KAZANDIN!</h1>
+    <p id="win-time-text" style="font-size: 18px; color: #ffd700;"></p>
+    <button class="menu-btn" onclick="returnToMenu()">Ana Menüye Dön</button>
+  </div>
+
+  <div id="slot-menu" class="menu-overlay" style="display: none;">
+    <h2 id="slot-menu-title" style="color: #ffd700; font-size: 18px;">Kayıt Yeri Seçin</h2>
+    <div style="display: flex; flex-direction: column; gap: 8px;">
+      <button class="menu-btn" onclick="handleSlotSelection(1)">Kayıt Yeri 1</button>
+      <button class="menu-btn" onclick="handleSlotSelection(2)">Kayıt Yeri 2</button>
+      <button class="menu-btn" onclick="handleSlotSelection(3)">Kayıt Yeri 3</button>
+    </div>
+    <button class="menu-btn" onclick="backToMain()" style="background: #f44336; margin-top: 5px;">Geri</button>
+  </div>
+
+  <div id="customization-menu" class="menu-overlay" style="display: none;">
+    <h2 style="color: #ffd700; font-size: 18px;">Karakter Rengi Seç</h2>
+    <div style="display: flex; gap: 10px;">
+      <div class="color-box selected" style="background: #ff4444;" onclick="setSkin('#ff4444', this)"></div>
+      <div class="color-box" style="background: #2196F3;" onclick="setSkin('#2196F3', this)"></div>
+      <div class="color-box" style="background: #4CAF50;" onclick="setSkin('#4CAF50', this)"></div>
+      <div class="color-box" style="background: #ffeb3b;" onclick="setSkin('#ffeb3b', this)"></div>
+      <div class="color-box" style="background: #9c27b0;" onclick="setSkin('#9c27b0', this)"></div>
+    </div>
+    <button class="menu-btn" onclick="closeCustomization()" style="margin-top: 10px;">Geri Dön</button>
+  </div>
+
+  <div id="ui-layer">
+    <div id="hud">
+      <div id="online-code-display" style="display: none; color: #ffeb3b; font-size: 12px; background: rgba(0,0,0,0.6); padding: 2px 6px; border-radius:4px;">Oda (Max 10): <span id="code-val">...</span></div>
+      <div id="player-count-display" style="display: none; color: #00e676; font-size: 11px;">👥 Oyuncular: 1/10</div>
+      <div id="health-display">❤️ Can: 100</div>
+      <div id="time-display">☀️ Gündüz</div>
+      <div id="depth-info">Derinlik: 0m</div>
+      <div id="speedrun-timer" style="display: none; color: #ffeb3b; font-size: 14px;">⏱️ Süre: 00:00</div>
+      <button onclick="saveGame()" style="padding: 3px 6px; background: #ff9800; color: #fff; font-weight: bold; border:none; border-radius:4px; cursor:pointer; margin-top:2px;">💾 Kaydet</button>
+      <button onclick="returnToMenu()" style="padding: 3px 6px; background: #f44336; color: #fff; font-weight: bold; border:none; border-radius:4px; cursor:pointer; margin-top:2px;">🏠 Menü</button>
+    </div>
+    <div id="hotbar"></div>
+  </div>
+
+  <div id="touch-controls">
+    <div class="touch-btn" id="btn-left" ontouchstart="setKey('KeyA', true)" ontouchend="setKey('KeyA', false)">◀</div>
+    <div class="touch-btn" id="btn-right" ontouchstart="setKey('KeyD', true)" ontouchend="setKey('KeyD', false)">▶</div>
+    <div class="touch-btn" id="btn-jump" ontouchstart="setKey('KeyW', true)" ontouchend="setKey('KeyW', false)">▲</div>
+    <div class="touch-btn" id="btn-focus" onclick="toggleFocusMode()">👁️</div>
+    <div class="touch-btn" id="btn-inv" onclick="toggleInventory()">🎒</div>
+  </div>
+
+  <div class="modal-screen" id="inventory-screen" oncontextmenu="return false;">
+    <div class="title">
+      <span>Envanter & Craft</span>
+      <button class="split-toggle-btn" id="split-toggle-2" onclick="toggleMobileSplitMode()">✂️ Bölme Modu: KAPALI</button>
+    </div>
+    <div class="container-box">
+      <div class="grid-2x2" id="craft-2x2"></div>
+      <div style="font-size: 16px; font-weight: bold;">➔</div>
+      <div class="slot" id="craft-res-2x2" onclick="takeCraft2()"></div>
+    </div>
+    <div class="title" style="font-size: 10px;">Sırt Çantası</div>
+    <div class="grid-inv" id="inv-grid-2"></div>
+  </div>
+
+  <div class="modal-screen" id="crafting-screen" oncontextmenu="return false;">
+    <div class="title">
+      <span>Çalışma Masası</span>
+      <button class="split-toggle-btn" id="split-toggle-3" onclick="toggleMobileSplitMode()">✂️ Bölme Modu: KAPALI</button>
+    </div>
+    <div class="container-box">
+      <div class="grid-3x3" id="craft-3x3"></div>
+      <div style="font-size: 16px; font-weight: bold;">➔</div>
+      <div class="slot" id="craft-res-3x3" onclick="takeCraft3()"></div>
+    </div>
+    <div class="title" style="font-size: 10px;">Sırt Çantası</div>
+    <div class="grid-inv" id="inv-grid-3"></div>
+  </div>
+
+  <div class="modal-screen" id="furnace-screen" oncontextmenu="return false;">
+    <div class="title">
+      <span>🔥 Fırın</span>
+      <button class="split-toggle-btn" id="split-toggle-furnace" onclick="toggleMobileSplitMode()">✂️ Bölme Modu: KAPALI</button>
+    </div>
+    <div class="container-box" style="display: flex; gap: 10px; align-items: center;">
+      <div style="display: flex; flex-direction: column; gap: 4px;">
+        <div style="font-size: 8px; text-align:center;">Hammadde</div>
+        <div class="slot" id="furnace-input"></div>
+        <div style="font-size: 8px; text-align:center;">Yakıt</div>
+        <div class="slot" id="furnace-fuel"></div>
+      </div>
+      <div style="font-size: 14px; font-weight: bold; text-align: center;">
+        🔥 <span id="furnace-progress" style="font-size: 10px; display:block;">0%</span>
+      </div>
+      <div>
+        <div style="font-size: 8px; text-align:center;">Çıktı</div>
+        <div class="slot" id="furnace-output"></div>
+      </div>
+    </div>
+    <div class="title" style="font-size: 10px;">Sırt Çantası</div>
+    <div class="grid-inv" id="inv-grid-furnace"></div>
+  </div>
+</div>
+
+<script>
+  const BLOCK_SIZE = 32;
+  const CHUNK_SIZE = 16;
+  const WORLD_HEIGHT = 64;
+  const MAX_PLAYERS = 10;
+
+  const ITEMS = {
+    AIR: 0, GRASS: 1, DIRT: 2, STONE: 3, WOOD: 4, LEAVES: 5,
+    PLANK: 6, STICK: 7, CRAFTING_TABLE: 8, FURNACE: 9,
+    COAL_ORE: 10, IRON_ORE: 11, GOLD_ORE: 12, DIAMOND_ORE: 13,
+    RAW_MEAT: 14, COOKED_MEAT: 15,
+    WOODEN_PICKAXE: 16, STONE_PICKAXE: 17, WOODEN_SWORD: 18, STONE_SWORD: 19,
+    IRON_INGOT: 20, GOLD_INGOT: 21, COAL: 22,
+    IRON_PICKAXE: 23, DIAMOND_PICKAXE: 24, DIAMOND: 25,
+    IRON_SWORD: 26, DIAMOND_SWORD: 27,
+    WOODEN_AXE: 28, STONE_AXE: 29, IRON_AXE: 30, DIAMOND_AXE: 31,
+    WOODEN_SHOVEL: 32, STONE_SHOVEL: 33, IRON_SHOVEL: 34, DIAMOND_SHOVEL: 35,
+    GOLD_PICKAXE: 36, GOLD_SWORD: 37, GOLD_AXE: 38, GOLD_SHOVEL: 39,
+    DIAMOND_HELMET: 40, DIAMOND_CHESTPLATE: 41, DIAMOND_LEGGINGS: 42, DIAMOND_BOOTS: 43,
+    BEDROCK: 44, TORCH: 45
+  };
+
+  const VALID_PLACEABLE_BLOCKS = [
+    ITEMS.GRASS, ITEMS.DIRT, ITEMS.STONE, ITEMS.WOOD, ITEMS.LEAVES,
+    ITEMS.PLANK, ITEMS.CRAFTING_TABLE, ITEMS.FURNACE,
+    ITEMS.COAL_ORE, ITEMS.IRON_ORE, ITEMS.GOLD_ORE, ITEMS.DIAMOND_ORE, ITEMS.TORCH
+  ];
+
+  const ITEM_NAMES = {
+    1: "Çim", 2: "Toprak", 3: "Taş", 4: "Odun", 5: "Yaprak", 6: "Tahta", 7: "Çubuk", 8: "Masa",
+    9: "Fırın", 10: "Kömür O.", 11: "Demir O.", 12: "Altın O.", 13: "Elmas O.", 14: "Çiğ Et", 15: "Pişmiş Et",
+    16: "T. Kazma", 17: "Taş Kazma", 18: "T. Kılıç", 19: "Taş Kılıç",
+    20: "Demir Külçe", 21: "Altın Külçe", 22: "Kömür",
+    23: "Demir Kazma", 24: "Elmas Kazma", 25: "Elmas",
+    26: "Demir Kılıç", 27: "Elmas Kılıç",
+    28: "T. Balta", 29: "Taş Balta", 30: "Demir Balta", 31: "Elmas Balta",
+    32: "T. Kürek", 33: "Taş Kürek", 34: "Demir Kürek", 35: "Elmas Kürek",
+    36: "Altın Kazma", 37: "Altın Kılıç", 38: "Altın Balta", 39: "Altın Kürek",
+    40: "E. Kask", 41: "E. Göğüslük", 42: "E. Pantolon", 43: "E. Bot",
+    44: "Bedrock", 45: "Meşale"
+  };
+
+  const BLOCK_HARDNESS = {
+    [ITEMS.DIRT]: 10, [ITEMS.GRASS]: 10, [ITEMS.LEAVES]: 5,
+    [ITEMS.WOOD]: 20, [ITEMS.PLANK]: 20, [ITEMS.CRAFTING_TABLE]: 20,
+    [ITEMS.FURNACE]: 40, [ITEMS.STONE]: 35, [ITEMS.COAL_ORE]: 40,
+    [ITEMS.IRON_ORE]: 50, [ITEMS.GOLD_ORE]: 60, [ITEMS.DIAMOND_ORE]: 80,
+    [ITEMS.BEDROCK]: 99999, [ITEMS.TORCH]: 2
+  };
+
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+  const cursorElem = document.getElementById('cursor-item');
+
+  function resizeCanvas() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+  }
+  window.addEventListener('resize', resizeCanvas);
+  resizeCanvas();
+
+  let playerColor = '#ff4444';
+  let gameStarted = false;
+  let isCoop = false;
+  let isOnline = false;
+  let isHost = false;
+  let peer = null;
+  let connections = [];
+
+  let currentSlot = 1;
+  let menuActionMode = 'new';
+  let isSpeedrun = false;
+  let speedrunCategory = '';
+  let speedrunStartTime = 0;
+
+  let inventory = Array(16).fill(null);
+  let selectedHotbar = 0;
+  let craftGrid2 = [null, null, null, null];
+  let craftGrid3 = Array(9).fill(null);
+  let furnaceSlots = [null, null, null];
+  let furnaceProgress = 0;
+  let furnaceFuelTime = 0;
+  let isInvOpen = false;
+  let isTableOpen = false;
+  let isFurnaceOpen = false;
+  let cursorItem = null;
+  let mousePos = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+  let isMouseDown = false;
+  let miningProgress = 0;
+  let currentMiningBlock = null;
+  let mobileSplitMode = false;
+
+  const chunks = {};
+  const animals = [];
+  const particles = [];
+  const remotePlayers = {};
+  const clouds = [{x: 100, y: 30, speed: 0.2}, {x: 400, y: 50, speed: 0.15}, {x: 800, y: 25, speed: 0.25}];
+  const keys = {};
+
+  let camX = 0;
+  let camY = 0;
+
+  const player = {
+    x: 0, y: 5 * BLOCK_SIZE, width: 20, height: 48,
+    vx: 0, vy: 0, speed: 3.5, jumpForce: -9, onGround: false, health: 100
+  };
+
+  const player2 = {
+    x: 40, y: 5 * BLOCK_SIZE, width: 20, height: 48,
+    vx: 0, vy: 0, speed: 3.5, jumpForce: -9, onGround: false, health: 100, color: '#2196F3'
+  };
+
+  function isTouchDevice() {
+    return (('ontouchstart' in window) || (navigator.maxTouchPoints > 0));
+  }
+
+  function toggleMobileSplitMode() {
+    mobileSplitMode = !mobileSplitMode;
+    document.querySelectorAll('.split-toggle-btn').forEach(btn => {
+      if (mobileSplitMode) {
+        btn.innerText = "✂️ Bölme Modu: AÇIK";
+        btn.classList.add('active');
+      } else {
+        btn.innerText = "✂️ Bölme Modu: KAPALI";
+        btn.classList.remove('active');
+      }
+    });
+  }
+
+  function toggleFocusMode() {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen().catch(err => {});
+    } else {
+      if (document.exitFullscreen) document.exitFullscreen();
+    }
+  }
+
+  function setKey(code, val) {
+    keys[code] = val;
+  }
+
+  function toggleInventory() {
+    isInvOpen = !isInvOpen;
+    isTableOpen = false;
+    isFurnaceOpen = false;
+    document.getElementById('inventory-screen').style.display = isInvOpen ? 'flex' : 'none';
+    document.getElementById('crafting-screen').style.display = 'none';
+    document.getElementById('furnace-screen').style.display = 'none';
+    renderAllUI();
+  }
+
+  function updatePlayerCountUI() {
+    if (!isOnline) return;
+    let count = Object.keys(remotePlayers).length + 1;
+    let el = document.getElementById('player-count-display');
+    el.style.display = 'block';
+    el.innerText = `👥 Oyuncular: ${count}/${MAX_PLAYERS}`;
+  }
+
+  function resetGameStates() {
+    gameStarted = false;
+    isCoop = false;
+    isOnline = false;
+    isHost = false;
+    connections.forEach(c => c.close());
+    connections = [];
+    if (peer) { peer.destroy(); peer = null; }
+
+    isInvOpen = false;
+    isTableOpen = false;
+    isFurnaceOpen = false;
+    cursorItem = null;
+    updateCursorItemUI();
+    animals.length = 0;
+    particles.length = 0;
+    for (let k in remotePlayers) delete remotePlayers[k];
+    craftGrid2 = [null, null, null, null];
+    craftGrid3 = Array(9).fill(null);
+    furnaceSlots = [null, null, null];
+    furnaceProgress = 0;
+    furnaceFuelTime = 0;
+    inventory = Array(16).fill(null);
+    selectedHotbar = 0;
+    isMouseDown = false;
+    miningProgress = 0;
+    currentMiningBlock = null;
+    mobileSplitMode = false;
+    for (let k in chunks) delete chunks[k];
+
+    player.x = 0; player.y = 5 * BLOCK_SIZE; player.vx = 0; player.vy = 0; player.health = 100;
+    player2.x = 40; player2.y = 5 * BLOCK_SIZE; player2.vx = 0; player2.vy = 0; player2.health = 100;
+    gameTime = 0;
+
+    document.getElementById('inventory-screen').style.display = 'none';
+    document.getElementById('crafting-screen').style.display = 'none';
+    document.getElementById('furnace-screen').style.display = 'none';
+    document.getElementById('win-screen').style.display = 'none';
+    document.getElementById('touch-controls').style.display = 'none';
+    document.getElementById('online-code-display').style.display = 'none';
+    document.getElementById('player-count-display').style.display = 'none';
+  }
+
+  function createOnlineRoom() {
+    resetGameStates();
+    isOnline = true;
+    isHost = true;
+
+    let randomCode = 'mc10-' + Math.floor(Math.random() * 9000 + 1000);
+    peer = new Peer(randomCode);
+
+    peer.on('open', id => {
+      document.getElementById('online-code-display').style.display = 'block';
+      document.getElementById('code-val').innerText = id;
+      updatePlayerCountUI();
+      alert(`10 Kişilik Oda Kuruldu! Kod: ${id}`);
+      startGame();
+    });
+
+    peer.on('connection', c => {
+      if (connections.length >= MAX_PLAYERS - 1) {
+        c.send({ type: 'FULL' });
+        c.close();
+        return;
+      }
+      connections.push(c);
+      setupPeerConnection(c);
+    });
+  }
+
+  function joinOnlineRoom() {
+    let roomCode = prompt("Oda Kodunu Girin (Örn: mc10-1234):");
+    if (!roomCode) return;
+
+    resetGameStates();
+    isOnline = true;
+    isHost = false;
+
+    peer = new Peer();
+    peer.on('open', () => {
+      let c = peer.connect(roomCode);
+      connections.push(c);
+      setupPeerConnection(c);
+      document.getElementById('online-code-display').style.display = 'block';
+      document.getElementById('code-val').innerText = roomCode;
+      startGame();
+    });
+  }
+
+  function setupPeerConnection(c) {
+    c.on('open', () => {
+      if (isHost) c.send({ type: 'WORLD_DATA', chunks: chunks });
+    });
+
+    c.on('data', data => {
+      if (data.type === 'FULL') {
+        alert("Oda dolu! En fazla 10 kişi katılabilir.");
+        returnToMenu();
+        return;
+      }
+      if (data.type === 'POS') {
+        remotePlayers[c.peer] = { x: data.x, y: data.y, color: data.color || '#2196F3' };
+        updatePlayerCountUI();
+      } else if (data.type === 'WORLD_DATA' && !isHost) {
+        Object.assign(chunks, data.chunks);
+      } else if (data.type === 'BLOCK_CHANGE') {
+        setBlock(data.bx, data.by, data.blockType, false);
+        broadcastData({ type: 'BLOCK_CHANGE', bx: data.bx, by: data.by, blockType: data.blockType }, c.peer);
+      }
+    });
+
+    c.on('close', () => {
+      delete remotePlayers[c.peer];
+      connections = connections.filter(conn => conn !== c);
+      updatePlayerCountUI();
+    });
+  }
+
+  function broadcastData(packet, excludePeerId = null) {
+    connections.forEach(c => {
+      if (c.open && c.peer !== excludePeerId) c.send(packet);
+    });
+  }
+
+  function sendNetworkPosition() {
+    if (connections.length > 0) {
+      let packet = { type: 'POS', x: player.x, y: player.y, color: playerColor };
+      connections.forEach(c => { if (c.open) c.send(packet); });
+    }
+  }
+
+  function sendBlockChange(bx, by, blockType) {
+    broadcastData({ type: 'BLOCK_CHANGE', bx: bx, by: by, blockType: blockType });
+  }
+
+  function setSkin(color, el) {
+    playerColor = color;
+    document.querySelectorAll('.color-box').forEach(b => b.classList.remove('selected'));
+    el.classList.add('selected');
+  }
+
+  function openCustomization() {
+    document.getElementById('main-menu').style.display = 'none';
+    document.getElementById('customization-menu').style.display = 'flex';
+  }
+
+  function closeCustomization() {
+    document.getElementById('customization-menu').style.display = 'none';
+    document.getElementById('main-menu').style.display = 'flex';
+  }
+
+  function openSlotMenu(mode) {
+    menuActionMode = mode;
+    isSpeedrun = false;
+    document.getElementById('main-menu').style.display = 'none';
+    document.getElementById('slot-menu').style.display = 'flex';
+    document.getElementById('slot-menu-title').innerText = mode === 'new' ? 'Yeni Oyun Kaydı' : 'Yüklenecek Kayıt';
+  }
+
+  function openSpeedrunMenu() {
+    document.getElementById('main-menu').style.display = 'none';
+    document.getElementById('speedrun-menu').style.display = 'flex';
+  }
+
+  function startSpeedrunGame(category) {
+    resetGameStates();
+    isSpeedrun = true;
+    speedrunCategory = category;
+    speedrunStartTime = Date.now();
+    document.getElementById('speedrun-menu').style.display = 'none';
+    document.getElementById('speedrun-timer').style.display = 'block';
+    startGame();
+  }
+
+  function startLocalCoopGame() {
+    resetGameStates();
+    isCoop = true;
+    startGame();
+  }
+
+  function openLeaderboard() {
+    document.getElementById('main-menu').style.display = 'none';
+    document.getElementById('leaderboard-menu').style.display = 'flex';
+    
+    let lbData = JSON.parse(localStorage.getItem('minecraft_leaderboard') || '{}');
+    let content = "";
+    let catNames = { 'all_pickaxes': 'Tüm Kazmalar', 'diamond_gear': 'Full Elmas Set' };
+    for (let cat in catNames) {
+      content += `<b style="color:#ffd700;">${catNames[cat]}</b><br>`;
+      if (lbData[cat] && lbData[cat].length > 0) {
+        lbData[cat].sort((a,b) => a - b);
+        lbData[cat].slice(0, 5).forEach((time, idx) => {
+          let mins = Math.floor(time / 60000);
+          let secs = Math.floor((time % 60000) / 1000);
+          let ms = Math.floor((time % 1000) / 10);
+          content += `&nbsp;&nbsp;${idx+1}. ${mins.toString().padStart(2,'0')}:${secs.toString().padStart(2,'0')}.${ms.toString().padStart(2,'0')}<br>`;
+        });
+      } else content += `&nbsp;&nbsp;Kayıt yok.<br>`;
+      content += `<br>`;
+    }
+    document.getElementById('leaderboard-content').innerHTML = content;
+  }
+
+  function backToMain() {
+    document.querySelectorAll('.menu-overlay').forEach(el => el.style.display = 'none');
+    document.getElementById('main-menu').style.display = 'flex';
+  }
+
+  function returnToMenu() {
+    resetGameStates();
+    isSpeedrun = false;
+    isCoop = false;
+    document.getElementById('ui-layer').style.display = 'none';
+    document.getElementById('speedrun-timer').style.display = 'none';
+    document.getElementById('touch-controls').style.display = 'none';
+    document.getElementById('main-menu').style.display = 'flex';
+  }
+
+  function handleSlotSelection(slotNum) {
+    currentSlot = slotNum;
+    if (menuActionMode === 'load') {
+      let saved = localStorage.getItem('minecraft_save_' + currentSlot);
+      if (!saved) { alert('Bu kayıt yerinde oyun yok!'); return; }
+      loadGameData(saved);
+    } else {
+      resetGameStates();
+      isSpeedrun = false;
+      speedrunStartTime = Date.now();
+      startGame();
+    }
+  }
+
+  function startGame() {
+    document.getElementById('slot-menu').style.display = 'none';
+    document.getElementById('main-menu').style.display = 'none';
+    document.getElementById('ui-layer').style.display = 'block';
+    
+    if (isTouchDevice()) document.getElementById('touch-controls').style.display = 'block';
+
+    gameStarted = true;
+    renderAllUI();
+  }
+
+  function saveGame() {
+    let saveData = {
+      player: { x: player.x, y: player.y, health: player.health },
+      inventory: inventory,
+      gameTime: gameTime,
+      chunks: chunks,
+      playerColor: playerColor,
+      isSpeedrun: isSpeedrun,
+      speedrunCategory: speedrunCategory,
+      speedrunStartTime: speedrunStartTime
+    };
+    localStorage.setItem('minecraft_save_' + currentSlot, JSON.stringify(saveData));
+    alert(`Oyun Kaydedildi! 💾`);
+  }
+
+  function loadGameData(savedStr) {
+    resetGameStates();
+    let data = JSON.parse(savedStr);
+    player.x = data.player.x;
+    player.y = data.player.y;
+    player.health = data.player.health;
+    inventory = data.inventory;
+    gameTime = data.gameTime;
+    Object.assign(chunks, data.chunks);
+    playerColor = data.playerColor || '#ff4444';
+    isSpeedrun = data.isSpeedrun || false;
+    speedrunCategory = data.speedrunCategory || '';
+    speedrunStartTime = data.speedrunStartTime || Date.now();
+    if (isSpeedrun) document.getElementById('speedrun-timer').style.display = 'block';
+    startGame();
+  }
+
+  function checkWinCondition() {
+    if (!gameStarted) return;
+    let hasItem = (type) => inventory.some(i => i && i.type === type);
+    let won = false;
+    if (isSpeedrun) {
+      if (speedrunCategory === 'all_pickaxes') {
+        won = [ITEMS.WOODEN_PICKAXE, ITEMS.STONE_PICKAXE, ITEMS.IRON_PICKAXE, ITEMS.GOLD_PICKAXE, ITEMS.DIAMOND_PICKAXE].every(p => hasItem(p));
+      } else if (speedrunCategory === 'diamond_gear') {
+        won = [ITEMS.DIAMOND_HELMET, ITEMS.DIAMOND_CHESTPLATE, ITEMS.DIAMOND_LEGGINGS, ITEMS.DIAMOND_BOOTS, ITEMS.DIAMOND_PICKAXE, ITEMS.DIAMOND_SWORD, ITEMS.DIAMOND_AXE, ITEMS.DIAMOND_SHOVEL].every(g => hasItem(g));
+      }
+    }
+
+    if (won) {
+      gameStarted = false;
+      let finalTime = Date.now() - speedrunStartTime;
+      let lbData = JSON.parse(localStorage.getItem('minecraft_leaderboard') || '{}');
+      if (!lbData[speedrunCategory]) lbData[speedrunCategory] = [];
+      lbData[speedrunCategory].push(finalTime);
+      localStorage.setItem('minecraft_leaderboard', JSON.stringify(lbData));
+
+      let mins = Math.floor(finalTime / 60000);
+      let secs = Math.floor((finalTime % 60000) / 1000);
+      let ms = Math.floor((finalTime % 1000) / 10);
+      document.getElementById('win-time-text').innerText = `Süre: ${mins.toString().padStart(2,'0')}:${secs.toString().padStart(2,'0')}.${ms.toString().padStart(2,'0')}`;
+      document.getElementById('win-screen').style.display = 'flex';
+      document.getElementById('ui-layer').style.display = 'none';
+      document.getElementById('touch-controls').style.display = 'none';
+    }
+  }
+
+  function updateInputPos(clientX, clientY) {
+    mousePos.x = clientX;
+    mousePos.y = clientY;
+  }
+
+  canvas.addEventListener('touchstart', e => {
+    if (!gameStarted || isInvOpen || isTableOpen || isFurnaceOpen) return;
+    let t = e.touches[0];
+    updateInputPos(t.clientX, t.clientY);
+    isMouseDown = true;
+
+    let bx = Math.floor((t.clientX + camX) / BLOCK_SIZE);
+    let by = Math.floor((t.clientY + camY) / BLOCK_SIZE);
+    
+    let blockType = getBlock(bx, by);
+    if (blockType === ITEMS.CRAFTING_TABLE) {
+      isTableOpen = true; isInvOpen = false; isFurnaceOpen = false;
+      document.getElementById('crafting-screen').style.display = 'flex';
+      renderAllUI();
+      return;
+    }
+    if (blockType === ITEMS.FURNACE) {
+      isFurnaceOpen = true; isInvOpen = false; isTableOpen = false;
+      document.getElementById('furnace-screen').style.display = 'flex';
+      renderAllUI();
+      return;
+    }
+
+    let active = inventory[selectedHotbar];
+    if (active && (active.count > 0 || active.maxDurability) && blockType === ITEMS.AIR && VALID_PLACEABLE_BLOCKS.includes(active.type)) {
+      setBlock(bx, by, active.type, true);
+      if (active.maxDurability) inventory[selectedHotbar] = null;
+      else {
+        active.count--;
+        if (active.count <= 0) inventory[selectedHotbar] = null;
+      }
+      renderAllUI();
+    }
+  });
+
+  canvas.addEventListener('touchend', () => {
+    isMouseDown = false;
+    miningProgress = 0;
+    currentMiningBlock = null;
+  });
+
+  canvas.addEventListener('touchmove', e => {
+    if (e.touches.length > 0) updateInputPos(e.touches[0].clientX, e.touches[0].clientY);
+  }, {passive: true});
+
+  window.addEventListener('mousemove', e => updateInputPos(e.clientX, e.clientY));
+
+  canvas.addEventListener('mousedown', e => {
+    if (!gameStarted || isInvOpen || isTableOpen || isFurnaceOpen) return;
+    if (e.button === 2) {
+      let bx = Math.floor((e.clientX + camX) / BLOCK_SIZE);
+      let by = Math.floor((e.clientY + camY) / BLOCK_SIZE);
+      
+      let blockType = getBlock(bx, by);
+      if (blockType === ITEMS.CRAFTING_TABLE) {
+        isTableOpen = true; isInvOpen = false; isFurnaceOpen = false;
+        document.getElementById('crafting-screen').style.display = 'flex';
+        renderAllUI();
+        return;
+      }
+      if (blockType === ITEMS.FURNACE) {
+        isFurnaceOpen = true; isInvOpen = false; isTableOpen = false;
+        document.getElementById('furnace-screen').style.display = 'flex';
+        renderAllUI();
+        return;
+      }
+
+      let active = inventory[selectedHotbar];
+      if (active && (active.count > 0 || active.maxDurability) && blockType === ITEMS.AIR && VALID_PLACEABLE_BLOCKS.includes(active.type)) {
+        setBlock(bx, by, active.type, true);
+        if (active.maxDurability) inventory[selectedHotbar] = null;
+        else {
+          active.count--;
+          if (active.count <= 0) inventory[selectedHotbar] = null;
+        }
+        renderAllUI();
+      }
+    }
+  });
+
+  function updateCursorItemUI() {
+    if (cursorItem && (cursorItem.count > 0 || cursorItem.maxDurability)) {
+      cursorElem.style.display = 'flex';
+      cursorElem.innerHTML = renderItemSlot(cursorItem);
+    } else {
+      cursorItem = null;
+      cursorElem.style.display = 'none';
+      cursorElem.innerHTML = '';
+    }
+  }
+
+  function generateChunk(cx) {
+    const chunkData = Array(WORLD_HEIGHT).fill(0).map(() => Array(CHUNK_SIZE).fill(ITEMS.AIR));
+    for (let relX = 0; relX < CHUNK_SIZE; relX++) {
+      let absX = cx * CHUNK_SIZE + relX;
+      let groundH = Math.floor(Math.sin(absX * 0.15) * 4) + 16;
+
+      for (let y = 0; y < WORLD_HEIGHT; y++) {
+        if (y === WORLD_HEIGHT - 1) {
+          chunkData[y][relX] = ITEMS.BEDROCK;
+        }
+        else if (y > groundH + 3) {
+          let depth = y - groundH;
+          let r = Math.random();
+          let isCave = Math.sin(absX * 0.3) * Math.cos(y * 0.3) > 0.55 && depth > 8;
+
+          if (isCave) {
+            chunkData[y][relX] = ITEMS.AIR;
+          } else {
+            if (depth > 45 && r < 0.08) chunkData[y][relX] = ITEMS.DIAMOND_ORE;
+            else if (depth > 30 && r < 0.10) chunkData[y][relX] = ITEMS.GOLD_ORE;
+            else if (depth > 15 && r < 0.15) chunkData[y][relX] = ITEMS.IRON_ORE;
+            else if (depth > 8 && r < 0.22) chunkData[y][relX] = ITEMS.COAL_ORE;
+            else chunkData[y][relX] = ITEMS.STONE;
+          }
+        } else if (y > groundH) {
+          chunkData[y][relX] = ITEMS.DIRT;
+        } else if (y === groundH) {
+          chunkData[y][relX] = ITEMS.GRASS;
+        }
+      }
+
+      if (absX % 8 === 0 && groundH > 5) {
+        for (let h = 1; h <= 4; h++) if (groundH - h >= 0) chunkData[groundH - h][relX] = ITEMS.WOOD;
+        for (let lx = -1; lx <= 1; lx++) {
+          for (let ly = -1; ly <= 1; ly++) {
+            let tx = relX + lx, ty = groundH - 4 + ly;
+            if (tx >= 0 && tx < CHUNK_SIZE && ty >= 0 && ty < WORLD_HEIGHT) {
+              if (chunkData[ty][tx] === ITEMS.AIR) chunkData[ty][tx] = ITEMS.LEAVES;
+            }
+          }
+        }
+      }
+    }
+    return chunkData;
+  }
+
+  function getBlock(absX, absY) {
+    if (absY < 0 || absY >= WORLD_HEIGHT) return absY >= WORLD_HEIGHT ? ITEMS.BEDROCK : ITEMS.AIR;
+    let cx = Math.floor(absX / CHUNK_SIZE);
+    let relX = (absX % CHUNK_SIZE + CHUNK_SIZE) % CHUNK_SIZE;
+    if (!chunks[cx]) chunks[cx] = generateChunk(cx);
+    return chunks[cx][absY][relX];
+  }
+
+  function setBlock(absX, absY, type, broadcast = true) {
+    if (absY < 0 || absY >= WORLD_HEIGHT) return;
+    let cx = Math.floor(absX / CHUNK_SIZE);
+    let relX = (absX % CHUNK_SIZE + CHUNK_SIZE) % CHUNK_SIZE;
+    if (!chunks[cx]) chunks[cx] = generateChunk(cx);
+    chunks[cx][absY][relX] = type;
+
+    if (broadcast && isOnline) sendBlockChange(absX, absY, type);
+  }
+
+  function isSolid(px, py) {
+    return getBlock(Math.floor(px / BLOCK_SIZE), Math.floor(py / BLOCK_SIZE)) !== ITEMS.AIR;
+  }
+
+  function updateEntityPhysics(ent, leftKey, rightKey, jumpKey) {
+    ent.vx = 0;
+    if (keys[leftKey]) ent.vx = -ent.speed;
+    if (keys[rightKey]) ent.vx = ent.speed;
+
+    ent.x += ent.vx;
+    if (isSolid(ent.x, ent.y) || isSolid(ent.x + ent.width, ent.y) ||
+        isSolid(ent.x, ent.y + ent.height - 1) || isSolid(ent.x + ent.width, ent.y + ent.height - 1)) {
+      if (ent.vx > 0) ent.x = Math.floor((ent.x + ent.width) / BLOCK_SIZE) * BLOCK_SIZE - ent.width - 0.1;
+      else if (ent.vx < 0) ent.x = Math.floor(ent.x / BLOCK_SIZE) * BLOCK_SIZE + BLOCK_SIZE + 0.1;
+    }
+
+    ent.vy += 0.45;
+    if (keys[jumpKey] && ent.onGround) { ent.vy = ent.jumpForce; ent.onGround = false; }
+
+    ent.y += ent.vy; ent.onGround = false;
+
+    if (isSolid(ent.x, ent.y + ent.height) || isSolid(ent.x + ent.width, ent.y + ent.height)) {
+      ent.y = Math.floor((ent.y + ent.height) / BLOCK_SIZE) * BLOCK_SIZE - ent.height;
+      ent.vy = 0; ent.onGround = true;
+    }
+    if (isSolid(ent.x, ent.y) || isSolid(ent.x + ent.width, ent.y)) {
+      ent.y = Math.floor(ent.y / BLOCK_SIZE) * BLOCK_SIZE + BLOCK_SIZE; ent.vy = 0;
+    }
+  }
+
+  function updatePhysics() {
+    if (!gameStarted) return;
+    updateEntityPhysics(player, 'KeyA', 'KeyD', 'KeyW');
+    if (keys['Space'] && player.onGround) { player.vy = player.jumpForce; player.onGround = false; }
+
+    if (isCoop) updateEntityPhysics(player2, 'ArrowLeft', 'ArrowRight', 'ArrowUp');
+    if (isOnline) sendNetworkPosition();
+  }
+
+  function spawnAnimals() {
+    if (!gameStarted) return;
+    
+    if (animals.length < 5 && Math.random() < 0.02) {
+      let spawnX = player.x + (Math.random() - 0.5) * 800;
+      let bx = Math.floor(spawnX / BLOCK_SIZE);
+      let by = 0;
+      while (by < WORLD_HEIGHT && getBlock(bx, by) === ITEMS.AIR) by++;
+      if (getBlock(bx, by) === ITEMS.GRASS || getBlock(bx, by) === ITEMS.DIRT) {
+        animals.push({
+          x: spawnX, y: (by - 1) * BLOCK_SIZE - 22, width: 28, height: 22,
+          type: Math.random() < 0.5 ? 'COW' : 'SHEEP', health: 20, vx: (Math.random() - 0.5), vy: 0, onGround: true
+        });
+      }
+    }
+  }
+
+  function updateEntities() {
+    animals.forEach((a, idx) => {
+      a.x += a.vx;
+      if (Math.random() < 0.02) a.vx = (Math.random() - 0.5) * 1.5;
+      a.vy += 0.45;
+      a.y += a.vy;
+      if (isSolid(a.x, a.y + a.height) || isSolid(a.x + a.width, a.y + a.height)) {
+        a.y = Math.floor((a.y + a.height) / BLOCK_SIZE) * BLOCK_SIZE - a.height;
+        a.vy = 0;
+      }
+      if (a.health <= 0) {
+        addInventoryItem(ITEMS.RAW_MEAT, 2);
+        animals.splice(idx, 1);
+        renderAllUI();
+      }
+    });
+  }
+
+  function updateParticles() {
+    particles.forEach((p, idx) => {
+      p.x += p.vx; p.y += p.vy; p.vy += 0.2; p.life--;
+      if (p.life <= 0) particles.splice(idx, 1);
+    });
+  }
+
+  function spawnBlockParticles(bx, by, type) {
+    for (let i = 0; i < 6; i++) {
+      particles.push({
+        x: bx * BLOCK_SIZE + BLOCK_SIZE / 2, y: by * BLOCK_SIZE + BLOCK_SIZE / 2,
+        vx: (Math.random() - 0.5) * 5, vy: (Math.random() - 0.5) * 5 - 2,
+        type: type, life: 25
+      });
+    }
+  }
+
+  let gameTime = 0;
+  function updateTime() {
+    gameTime += 0.0005;
+    let dayCycle = (Math.sin(gameTime) + 1) / 2;
+    document.getElementById('time-display').innerText = dayCycle > 0.4 ? '☀️ Gündüz' : '🌙 Gece';
+    
+    if (isSpeedrun && gameStarted) {
+      let elapsed = Date.now() - speedrunStartTime;
+      let mins = Math.floor(elapsed / 60000);
+      let secs = Math.floor((elapsed % 60000) / 1000);
+      let ms = Math.floor((elapsed % 1000) / 10);
+      document.getElementById('speedrun-timer').innerText = `⏱️ Süre: ${mins.toString().padStart(2,'0')}:${secs.toString().padStart(2,'0')}.${ms.toString().padStart(2,'0')}`;
+    }
+    return dayCycle;
+  }
+
+  function updateFurnace() {
+    let input = furnaceSlots[0], fuel = furnaceSlots[1], output = furnaceSlots[2];
+    let getSmeltResult = (type) => {
+      if (type === ITEMS.RAW_MEAT) return ITEMS.COOKED_MEAT;
+      if (type === ITEMS.IRON_ORE) return ITEMS.IRON_INGOT;
+      if (type === ITEMS.GOLD_ORE) return ITEMS.GOLD_INGOT;
+      if (type === ITEMS.COAL_ORE) return ITEMS.COAL;
+      return null;
+    };
+    let targetResult = input ? getSmeltResult(input.type) : null;
+
+    if (input && targetResult) {
+      if (furnaceFuelTime <= 0 && fuel && (fuel.type === ITEMS.COAL || fuel.type === ITEMS.WOOD || fuel.type === ITEMS.PLANK)) {
+        fuel.count--;
+        if (fuel.count <= 0) furnaceSlots[1] = null;
+        furnaceFuelTime = 100;
+      }
+      if (furnaceFuelTime > 0) {
+        furnaceFuelTime--;
+        furnaceProgress += 2;
+        if (furnaceProgress >= 100) {
+          furnaceProgress = 0;
+          input.count--;
+          if (input.count <= 0) furnaceSlots[0] = null;
+          if (!output) furnaceSlots[2] = { type: targetResult, count: 1 };
+          else if (output.type === targetResult && !output.maxDurability) output.count++;
+        }
+      }
+    } else furnaceProgress = 0;
+
+    if (isFurnaceOpen) {
+      document.getElementById('furnace-progress').innerText = furnaceFuelTime > 0 ? `${furnaceProgress}% 🔥` : `Yakıt Yok ❌`;
+      renderFurnaceUI();
+    }
+  }
+  setInterval(updateFurnace, 100);
+
+  function handleSlotAction(array, index, isRightClick) {
+    let slotItem = array[index];
+    if (isRightClick) {
+      if (!cursorItem && slotItem && slotItem.count > 1) {
+        let half = Math.ceil(slotItem.count / 2);
+        cursorItem = { ...slotItem, count: half };
+        slotItem.count -= half;
+        if (slotItem.count <= 0) array[index] = null;
+      } else if (cursorItem) {
+        if (!slotItem) {
+          if (cursorItem.maxDurability) { array[index] = cursorItem; cursorItem = null; }
+          else { array[index] = { ...cursorItem, count: 1 }; cursorItem.count--; if (cursorItem.count <= 0) cursorItem = null; }
+        } else if (slotItem.type === cursorItem.type && !slotItem.maxDurability) {
+          slotItem.count++; cursorItem.count--; if (cursorItem.count <= 0) cursorItem = null;
+        }
+      }
+    } else {
+      if (!cursorItem) { cursorItem = slotItem; array[index] = null; }
+      else {
+        if (!slotItem) { array[index] = cursorItem; cursorItem = null; }
+        else if (slotItem.type === cursorItem.type && !slotItem.maxDurability) {
+          slotItem.count += cursorItem.count; cursorItem = null;
+        } else { let temp = array[index]; array[index] = cursorItem; cursorItem = temp; }
+      }
+    }
+    updateCursorItemUI();
+    renderAllUI();
+    checkWinCondition();
+  }
+
+  function handleSlotClickMobileOrPC(array, index, event) {
+    let isSplit = isTouchDevice() ? mobileSplitMode : (event && event.button === 2);
+    handleSlotAction(array, index, isSplit);
+  }
+
+  function generateSlotHTML(arrayName, arrayRef, index, num = null) {
+    let item = arrayRef[index];
+    return `
+      <div class="slot" 
+           onclick="handleSlotClickMobileOrPC(${arrayName}, ${index}, event)"
+           oncontextmenu="handleSlotClickMobileOrPC(${arrayName}, ${index}, event); return false;">
+        ${renderItemSlot(item, num)}
+      </div>
+    `;
+  }
+
+  function drawPixelBlock(t, x, y, size) {
+    ctx.save();
+    ctx.translate(x, y);
+    let s = size / 16;
+
+    if (t === ITEMS.GRASS) {
+      ctx.fillStyle = '#567d46'; ctx.fillRect(0, 0, size, size);
+      ctx.fillStyle = '#3c6428';
+      for(let i=0; i<size; i+=s*2) { ctx.fillRect(i, 0, s, s*2); ctx.fillRect(i+s, s*2, s, s); }
+      ctx.fillStyle = '#866043'; ctx.fillRect(0, s*4, size, size - s*4);
+    } 
+    else if (t === ITEMS.DIRT) {
+      ctx.fillStyle = '#866043'; ctx.fillRect(0, 0, size, size);
+      ctx.fillStyle = '#6e4b2e';
+      ctx.fillRect(s*2, s*2, s*3, s*2); ctx.fillRect(s*9, s*3, s*2, s*3);
+      ctx.fillRect(s*4, s*8, s*3, s*3); ctx.fillRect(s*11, s*9, s*2, s*2);
+    }
+    else if (t === ITEMS.STONE) {
+      ctx.fillStyle = '#737373'; ctx.fillRect(0, 0, size, size);
+      ctx.fillStyle = '#595959';
+      ctx.fillRect(s*1, s*1, s*4, s*3); ctx.fillRect(s*7, s*2, s*6, s*4);
+      ctx.fillRect(s*2, s*8, s*5, s*4); ctx.fillRect(s*9, s*9, s*5, s*5);
+    }
+    else if (t === ITEMS.BEDROCK) {
+      ctx.fillStyle = '#1c1c1c'; ctx.fillRect(0, 0, size, size);
+      ctx.fillStyle = '#383838'; ctx.fillRect(s*2, s*2, s*4, s*4); ctx.fillRect(s*9, s*8, s*5, s*5);
+      ctx.fillStyle = '#0a0a0a'; ctx.fillRect(s*1, s*10, s*3, s*3);
+    }
+    else if (t === ITEMS.WOOD) {
+      ctx.fillStyle = '#6e5030'; ctx.fillRect(0, 0, size, size);
+      ctx.fillStyle = '#4a351d';
+      ctx.fillRect(0, 0, s*3, size); ctx.fillRect(size - s*3, 0, s*3, size);
+    }
+    else if (t === ITEMS.LEAVES) {
+      ctx.fillStyle = '#2f691c'; ctx.fillRect(0, 0, size, size);
+      ctx.fillStyle = '#3d8526';
+      ctx.fillRect(s, s, s*3, s*3); ctx.fillRect(s*9, s*2, s*4, s*3);
+    }
+    else if (t === ITEMS.PLANK) {
+      ctx.fillStyle = '#b58953'; ctx.fillRect(0, 0, size, size);
+      ctx.fillStyle = '#8a6538';
+      ctx.fillRect(0, s*3.9, size, s*0.2); ctx.fillRect(0, s*7.9, size, s*0.2);
+    }
+    else if (t === ITEMS.STICK) {
+      ctx.fillStyle = '#7a522c'; ctx.fillRect(size*0.4, size*0.1, size*0.2, size*0.8);
+    }
+    else if (t === ITEMS.TORCH) {
+      ctx.fillStyle = '#7a522c'; ctx.fillRect(size*0.4, size*0.5, size*0.2, size*0.5);
+      ctx.fillStyle = '#ffaa00'; ctx.fillRect(size*0.3, size*0.2, size*0.4, size*0.4);
+      ctx.fillStyle = '#ffff00'; ctx.fillRect(size*0.4, size*0.3, size*0.2, size*0.2);
+    }
+    else if (t === ITEMS.CRAFTING_TABLE) {
+      ctx.fillStyle = '#9c6a3b'; ctx.fillRect(0, 0, size, size);
+      ctx.fillStyle = '#c49a6c'; ctx.fillRect(0, 0, size, s*3);
+    }
+    else if (t === ITEMS.FURNACE) {
+      ctx.fillStyle = '#545454'; ctx.fillRect(0, 0, size, size);
+      ctx.fillStyle = '#ff5500'; ctx.fillRect(s*6, s*10, s*4, s*3);
+    }
+    else if (t === ITEMS.COAL_ORE) {
+      ctx.fillStyle = '#737373'; ctx.fillRect(0, 0, size, size);
+      ctx.fillStyle = '#1a1a1a'; ctx.fillRect(s*3, s*3, s*3, s*3); ctx.fillRect(s*7, s*9, s*4, s*3);
+    }
+    else if (t === ITEMS.IRON_ORE || t === ITEMS.IRON_INGOT) {
+      ctx.fillStyle = t === ITEMS.IRON_ORE ? '#737373' : '#dcdcdc'; ctx.fillRect(0, 0, size, size);
+      ctx.fillStyle = '#f0f0f0'; ctx.fillRect(s*3, s*3, s*3, s*2); ctx.fillRect(s*10, s*4, s*3, s*3);
+    }
+    else if (t === ITEMS.GOLD_ORE || t === ITEMS.GOLD_INGOT) {
+      ctx.fillStyle = t === ITEMS.GOLD_ORE ? '#737373' : '#ffea00'; ctx.fillRect(0, 0, size, size);
+      ctx.fillStyle = '#ffd700'; ctx.fillRect(s*3, s*3, s*3, s*2); ctx.fillRect(s*10, s*4, s*3, s*3);
+    }
+    else if (t === ITEMS.DIAMOND_ORE || t === ITEMS.DIAMOND) {
+      ctx.fillStyle = t === ITEMS.DIAMOND_ORE ? '#737373' : '#00ffff'; ctx.fillRect(0, 0, size, size);
+      ctx.fillStyle = '#80ffff'; ctx.fillRect(s*3, s*3, s*2, s*2); ctx.fillRect(s*10, s*4, s*3, s*2);
+    }
+    else if (t === ITEMS.RAW_MEAT || t === ITEMS.COOKED_MEAT) {
+      ctx.fillStyle = t === ITEMS.RAW_MEAT ? '#ff6666' : '#8b4513';
+      ctx.fillRect(s*3, s*3, s*10, s*10);
+    }
+    else if (t.toString().includes('PICKAXE') || t.toString().includes('AXE') || t.toString().includes('SWORD') || t.toString().includes('SHOVEL')) {
+      ctx.fillStyle = '#8c6842'; ctx.fillRect(size*0.3, size*0.3, s*2, size*0.7);
+      ctx.fillStyle = t.toString().includes('IRON') ? '#dcdcdc' : '#808080';
+      ctx.fillRect(size*0.1, size*0.1, size*0.8, s*3);
+    }
+    else {
+      ctx.fillStyle = '#aaaaaa'; ctx.fillRect(0, 0, size, size);
+    }
+
+    ctx.restore();
+  }
+
+  function renderItemSlot(item, num = null) {
+    if (!item) return `<span class="${num ? 'slot-num' : ''}">${num ? num : ''}</span>`;
+    return `
+      ${num ? `<span class="slot-num">${num}</span>` : ''}
+      <div style="font-size:16px;">📦</div>
+      <div style="font-size:6px; pointer-events:none;">${ITEM_NAMES[item.type]}</div>
+      ${item.maxDurability ? '' : `<span class="item-count">${item.count}</span>`}
+    `;
+  }
+
+  function renderAllUI() {
+    renderHotbar();
+    renderInventoryUI();
+    renderCrafting3UI();
+    renderFurnaceUI();
+  }
+
+  function renderHotbar() {
+    const hb = document.getElementById('hotbar'); hb.innerHTML = '';
+    for (let i = 0; i < 8; i++) {
+      let item = inventory[i];
+      let activeClass = i === selectedHotbar ? 'active' : '';
+      hb.innerHTML += `
+        <div class="slot ${activeClass}" 
+             onclick="if(!isInvOpen && !isTableOpen && !isFurnaceOpen){ selectedHotbar=${i}; renderHotbar(); } else { handleSlotClickMobileOrPC(inventory, ${i}, event); }"
+             oncontextmenu="handleSlotClickMobileOrPC(inventory, ${i}, event); return false;">
+          ${renderItemSlot(item, i + 1)}
+        </div>`;
+    }
+  }
+
+  function renderInventoryUI() {
+    const cGrid = document.getElementById('craft-2x2'); cGrid.innerHTML = '';
+    for (let i = 0; i < 4; i++) cGrid.innerHTML += generateSlotHTML('craftGrid2', craftGrid2, i);
+    const invGrid = document.getElementById('inv-grid-2'); invGrid.innerHTML = '';
+    for (let i = 0; i < 16; i++) invGrid.innerHTML += generateSlotHTML('inventory', inventory, i);
+    document.getElementById('craft-res-2x2').innerHTML = renderItemSlot(checkRecipe(craftGrid2, false));
+  }
+
+  function renderCrafting3UI() {
+    const cGrid = document.getElementById('craft-3x3'); cGrid.innerHTML = '';
+    for (let i = 0; i < 9; i++) cGrid.innerHTML += generateSlotHTML('craftGrid3', craftGrid3, i);
+    const invGrid = document.getElementById('inv-grid-3'); invGrid.innerHTML = '';
+    for (let i = 0; i < 16; i++) invGrid.innerHTML += generateSlotHTML('inventory', inventory, i);
+    document.getElementById('craft-res-3x3').innerHTML = renderItemSlot(checkRecipe(craftGrid3, true));
+  }
+
+  function renderFurnaceUI() {
+    document.getElementById('furnace-input').outerHTML = generateSlotHTML('furnaceSlots', furnaceSlots, 0);
+    document.getElementById('furnace-fuel').outerHTML = generateSlotHTML('furnaceSlots', furnaceSlots, 1);
+    document.getElementById('furnace-output').outerHTML = generateSlotHTML('furnaceSlots', furnaceSlots, 2);
+
+    document.querySelectorAll('#furnace-screen .slot')[0].id = 'furnace-input';
+    document.querySelectorAll('#furnace-screen .slot')[1].id = 'furnace-fuel';
+    document.querySelectorAll('#furnace-screen .slot')[2].id = 'furnace-output';
+
+    const invGrid = document.getElementById('inv-grid-furnace'); invGrid.innerHTML = '';
+    for (let i = 0; i < 16; i++) {
+      invGrid.innerHTML += generateSlotHTML('inventory', inventory, i);
+    }
+  }
+
+  function checkRecipe(grid, isTable) {
+    let nonNullCount = grid.filter(x => x !== null).length;
+    if (nonNullCount === 0) return null;
+
+    let woodItems = grid.filter(x => x && x.type === ITEMS.WOOD);
+    if (woodItems.length > 0 && woodItems.length === nonNullCount) {
+      let totalWood = woodItems.reduce((sum, item) => sum + item.count, 0);
+      return { type: ITEMS.PLANK, count: totalWood * 4 };
+    }
+
+    if (nonNullCount === 4 && grid.every(x => x && x.type === ITEMS.PLANK)) return { type: ITEMS.CRAFTING_TABLE, count: 1 };
+    if (!isTable && grid[0]?.type === ITEMS.PLANK && grid[2]?.type === ITEMS.PLANK) return { type: ITEMS.STICK, count: 4 };
+
+    if (!isTable && grid[0]?.type === ITEMS.COAL && grid[1]?.type === ITEMS.STICK) return { type: ITEMS.TORCH, count: 4 };
+
+    if (isTable) {
+      for (let col = 0; col < 3; col++) {
+        if (grid[col]?.type === ITEMS.PLANK && grid[col + 3]?.type === ITEMS.PLANK) return { type: ITEMS.STICK, count: 4 };
+      }
+      if (grid[0]?.type === ITEMS.PLANK && grid[1]?.type === ITEMS.PLANK && grid[2]?.type === ITEMS.PLANK && grid[4]?.type === ITEMS.STICK && grid[7]?.type === ITEMS.STICK)
+        return { type: ITEMS.WOODEN_PICKAXE, count: 1, durability: 60, maxDurability: 60 };
+      if (grid[0]?.type === ITEMS.STONE && grid[1]?.type === ITEMS.STONE && grid[2]?.type === ITEMS.STONE && grid[4]?.type === ITEMS.STICK && grid[7]?.type === ITEMS.STICK)
+        return { type: ITEMS.STONE_PICKAXE, count: 1, durability: 130, maxDurability: 130 };
+      if (grid[0]?.type === ITEMS.IRON_INGOT && grid[1]?.type === ITEMS.IRON_INGOT && grid[2]?.type === ITEMS.IRON_INGOT && grid[4]?.type === ITEMS.STICK && grid[7]?.type === ITEMS.STICK)
+        return { type: ITEMS.IRON_PICKAXE, count: 1, durability: 250, maxDurability: 250 };
+      if (grid[0]?.type === ITEMS.DIAMOND && grid[1]?.type === ITEMS.DIAMOND && grid[2]?.type === ITEMS.DIAMOND && grid[4]?.type === ITEMS.STICK && grid[7]?.type === ITEMS.STICK)
+        return { type: ITEMS.DIAMOND_PICKAXE, count: 1, durability: 1560, maxDurability: 1560 };
+
+      if (nonNullCount === 8 && grid[4] === null && grid.every((x, idx) => idx === 4 || x?.type === ITEMS.STONE)) {
+        return { type: ITEMS.FURNACE, count: 1 };
+      }
+    }
+    return null;
+  }
+
+  function takeCraft2() {
+    let res = checkRecipe(craftGrid2, false);
+    if (res) { addItemToInventory(res); craftGrid2 = [null, null, null, null]; renderAllUI(); checkWinCondition(); }
+  }
+
+  function takeCraft3() {
+    let res = checkRecipe(craftGrid3, true);
+    if (res) { addItemToInventory(res); craftGrid3 = Array(9).fill(null); renderAllUI(); checkWinCondition(); }
+  }
+
+  function addItemToInventory(itemData) {
+    if (itemData.maxDurability) {
+      let emptyIdx = inventory.findIndex(i => i === null);
+      if (emptyIdx !== -1) inventory[emptyIdx] = { type: itemData.type, durability: itemData.durability, maxDurability: itemData.maxDurability };
+    } else {
+      let existing = inventory.find(i => i && i.type === itemData.type && !i.maxDurability);
+      if (existing) existing.count += itemData.count;
+      else {
+        let emptyIdx = inventory.findIndex(i => i === null);
+        if (emptyIdx !== -1) inventory[emptyIdx] = { type: itemData.type, count: itemData.count };
+      }
+    }
+  }
+
+  function addInventoryItem(type, count = 1) {
+    let existing = inventory.find(i => i && i.type === type && !i.maxDurability);
+    if (existing) existing.count += count;
+    else {
+      let emptyIdx = inventory.findIndex(i => i === null);
+      if (emptyIdx !== -1) inventory[emptyIdx] = { type, count };
+    }
+    checkWinCondition();
+  }
+
+  window.addEventListener('keydown', e => {
+    if (!gameStarted) return;
+    keys[e.code] = true;
+    if (e.code === 'KeyE') toggleInventory();
+    if (e.code.startsWith('Digit')) {
+      let idx = parseInt(e.code.replace('Digit', '')) - 1;
+      if (idx >= 0 && idx < 8) { selectedHotbar = idx; renderHotbar(); }
+    }
+  });
+  window.addEventListener('keyup', e => keys[e.code] = false);
+
+  window.addEventListener('mousedown', e => { if (gameStarted && e.button === 0) isMouseDown = true; });
+  window.addEventListener('mouseup', e => {
+    if (e.button === 0) { isMouseDown = false; miningProgress = 0; currentMiningBlock = null; }
+  });
+
+  function canHarvestBlock(blockType, heldItem) {
+    if (blockType === ITEMS.BEDROCK) return false;
+    if (blockType === ITEMS.DIRT || blockType === ITEMS.GRASS || blockType === ITEMS.WOOD || blockType === ITEMS.LEAVES || blockType === ITEMS.PLANK || blockType === ITEMS.CRAFTING_TABLE || blockType === ITEMS.FURNACE || blockType === ITEMS.TORCH) return true;
+    let pick = heldItem ? heldItem.type : null;
+    if (blockType === ITEMS.STONE || blockType === ITEMS.COAL_ORE) return pick === ITEMS.WOODEN_PICKAXE || pick === ITEMS.STONE_PICKAXE || pick === ITEMS.IRON_PICKAXE || pick === ITEMS.DIAMOND_PICKAXE;
+    if (blockType === ITEMS.IRON_ORE) return pick === ITEMS.STONE_PICKAXE || pick === ITEMS.IRON_PICKAXE || pick === ITEMS.DIAMOND_PICKAXE;
+    if (blockType === ITEMS.GOLD_ORE || blockType === ITEMS.DIAMOND_ORE) return pick === ITEMS.IRON_PICKAXE || pick === ITEMS.DIAMOND_PICKAXE;
+    return false;
+  }
+
+  function getFirstBlockInLine(startX, startY, targetX, targetY) {
+    let dx = targetX - startX, dy = targetY - startY;
+    let steps = Math.max(Math.abs(dx), Math.abs(dy)) * 3;
+    if (steps === 0) return { x: Math.floor(targetX / BLOCK_SIZE), y: Math.floor(targetY / BLOCK_SIZE) };
+    for (let i = 1; i <= steps; i++) {
+      let curX = Math.floor((startX + (dx * (i / steps))) / BLOCK_SIZE);
+      let curY = Math.floor((startY + (dy * (i / steps))) / BLOCK_SIZE);
+      if (getBlock(curX, curY) !== ITEMS.AIR) return { x: curX, y: curY };
+    }
+    return { x: Math.floor(targetX / BLOCK_SIZE), y: Math.floor(targetY / BLOCK_SIZE) };
+  }
+
+  function handleMiningAndAttacking() {
+    if (!gameStarted || !isMouseDown || isInvOpen || isTableOpen || isFurnaceOpen) {
+      miningProgress = 0; currentMiningBlock = null; return;
+    }
+
+    let pCenterX = player.x + player.width / 2, pCenterY = player.y + player.height / 2;
+    let targetBx = Math.floor((mousePos.x + camX) / BLOCK_SIZE);
+    let targetBy = Math.floor((mousePos.y + camY) / BLOCK_SIZE);
+
+    let hitAnimal = animals.find(a => Math.abs((a.x + a.width/2) - (targetBx * BLOCK_SIZE + BLOCK_SIZE/2)) < 35 && Math.abs((a.y + a.height/2) - (targetBy * BLOCK_SIZE + BLOCK_SIZE/2)) < 35);
+    if (hitAnimal) {
+      hitAnimal.health -= 10;
+      isMouseDown = false;
+      if (hitAnimal.health <= 0) {
+        addInventoryItem(ITEMS.RAW_MEAT, 2);
+        let idx = animals.indexOf(hitAnimal);
+        if (idx !== -1) animals.splice(idx, 1);
+        renderAllUI();
+      }
+      return;
+    }
+
+    let actualBlock = getFirstBlockInLine(pCenterX, pCenterY, targetBx * BLOCK_SIZE + 16, targetBy * BLOCK_SIZE + 16);
+    let bx = actualBlock.x, by = actualBlock.y;
+    let t = getBlock(bx, by);
+    if (t === ITEMS.AIR || t === ITEMS.BEDROCK) { miningProgress = 0; currentMiningBlock = null; return; }
+
+    let active = inventory[selectedHotbar];
+    let blockKey = `${bx},${by}`;
+    if (currentMiningBlock !== blockKey) { currentMiningBlock = blockKey; miningProgress = 0; }
+
+    let baseHardness = BLOCK_HARDNESS[t] || 20;
+    let speedMultiplier = 1;
+    if (active) {
+      if (active.type === ITEMS.WOODEN_PICKAXE) speedMultiplier = 2;
+      else if (active.type === ITEMS.STONE_PICKAXE) speedMultiplier = 4;
+      else if (active.type === ITEMS.IRON_PICKAXE) speedMultiplier = 7;
+      else if (active.type === ITEMS.DIAMOND_PICKAXE) speedMultiplier = 12;
+    }
+
+    miningProgress += speedMultiplier;
+    if (miningProgress >= baseHardness) {
+      spawnBlockParticles(bx, by, t);
+      miningProgress = 0; currentMiningBlock = null;
+      if (canHarvestBlock(t, active)) {
+        addInventoryItem(t === ITEMS.DIAMOND_ORE ? ITEMS.DIAMOND : t, 1);
+      }
+      if (active && active.maxDurability) {
+        active.durability--;
+        if (active.durability <= 0) inventory[selectedHotbar] = null;
+      }
+      setBlock(bx, by, ITEMS.AIR);
+      renderAllUI();
+    }
+  }
+
+  function drawClouds() {
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+    clouds.forEach(c => {
+      c.x += c.speed;
+      if (c.x > canvas.width + 200) c.x = -200;
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, 25, 0, Math.PI * 2);
+      ctx.arc(c.x + 25, c.y - 10, 30, 0, Math.PI * 2);
+      ctx.arc(c.x + 55, c.y, 25, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  }
+
+  function draw() {
+    let targetCamX = player.x + player.width / 2 - canvas.width / 2;
+    let targetCamY = player.y + player.height / 2 - canvas.height / 2;
+    camX += (targetCamX - camX) * 0.1;
+    camY += (targetCamY - camY) * 0.1;
+
+    let dayCycle = updateTime();
+    ctx.fillStyle = `rgb(${Math.floor(135 * dayCycle)}, ${Math.floor(206 * dayCycle)}, ${Math.floor(235 * dayCycle)})`;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    drawClouds();
+
+    if (!gameStarted) return;
+
+    let startX = Math.floor(camX / BLOCK_SIZE) - 1;
+    let endX = startX + Math.ceil(canvas.width / BLOCK_SIZE) + 2;
+    let startY = Math.floor(camY / BLOCK_SIZE) - 1;
+    let endY = startY + Math.ceil(canvas.height / BLOCK_SIZE) + 2;
+
+    for (let x = startX; x <= endX; x++) {
+      for (let y = startY; y <= endY; y++) {
+        let t = getBlock(x, y);
+        if (t !== ITEMS.AIR) {
+          drawPixelBlock(t, x * BLOCK_SIZE - camX, y * BLOCK_SIZE - camY, BLOCK_SIZE);
+          if (currentMiningBlock === `${x},${y}` && miningProgress > 0) {
+            let crackPct = miningProgress / (BLOCK_HARDNESS[t] || 20);
+            ctx.fillStyle = `rgba(0, 0, 0, ${crackPct * 0.6})`;
+            ctx.fillRect(x * BLOCK_SIZE - camX, y * BLOCK_SIZE - camY, BLOCK_SIZE, BLOCK_SIZE);
+          }
+        }
+      }
+    }
+
+    particles.forEach(p => drawPixelBlock(p.type, p.x - camX, p.y - camY, 8));
+
+    animals.forEach(a => {
+      ctx.fillStyle = a.type === 'COW' ? '#6e4726' : '#ffffff';
+      ctx.fillRect(a.x - camX, a.y - camY, a.width, a.height);
+    });
+
+    ctx.fillStyle = playerColor;
+    ctx.fillRect(player.x - camX, player.y - camY, player.width, player.height);
+
+    for (let pid in remotePlayers) {
+      let rp = remotePlayers[pid];
+      ctx.fillStyle = rp.color || '#2196F3';
+      ctx.fillRect(rp.x - camX, rp.y - camY, player.width, player.height);
+    }
+
+    ctx.fillStyle = `rgba(5, 5, 20, ${Math.max(0, 0.85 - (dayCycle * 0.9))})`;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    document.getElementById('health-display').innerText = `❤️ Can: ${Math.max(0, Math.floor(player.health))}`;
+    let playerDepth = Math.floor((player.y / BLOCK_SIZE) - 16);
+    document.getElementById('depth-info').innerText = `Derinlik: ${Math.max(0, playerDepth)}m`;
+  }
+
+  function gameLoop() {
+    updatePhysics();
+    spawnAnimals();
+    updateEntities();
+    updateParticles();
+    handleMiningAndAttacking();
+    draw();
+    requestAnimationFrame(gameLoop);
+  }
+
+  renderAllUI();
+  gameLoop();
+</script>
+</body>
+</html>
