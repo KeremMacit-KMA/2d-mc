@@ -9,7 +9,7 @@
     * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-touch-callout: none; }
     body, html { width: 100%; height: 100%; overflow: hidden; background: #050508; font-family: 'Courier New', monospace; touch-action: none; }
     #game-container { position: relative; width: 100vw; height: 100vh; display: flex; align-items: center; justify-content: center; }
-    canvas { display: block; image-rendering: pixelated; width: 100vw; height: 100vh; position: absolute; top: 0; left: 0; z-index: 1; }
+    canvas { display: block; image-rendering: pixelated; image-rendering: crisp-edges; width: 100vw; height: 100vh; position: absolute; top: 0; left: 0; z-index: 1; }
 
     #ui-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 10; display: none; }
     
@@ -27,16 +27,18 @@
       width: clamp(36px, 6vw, 48px); height: clamp(36px, 6vw, 48px); background: #8b8b8b; border: 2px inset #fff;
       display: flex; flex-direction: column; align-items: center; justify-content: center;
       font-size: 8px; font-weight: bold; position: relative; text-align: center;
-      border-radius: 4px; cursor: pointer;
+      border-radius: 4px; cursor: pointer; overflow: hidden;
     }
     .slot.active { border-color: #ffeb3b; border-style: solid; background: rgba(255,255,255,0.3); }
 
+    .item-svg { width: 22px; height: 22px; display: block; pointer-events: none; shape-rendering: crispEdges; }
+    .item-label { font-size: 6px; color: #fff; text-shadow: 1px 1px 0 #000; line-height: 1; margin-top: 1px; pointer-events: none; }
     .item-count { position: absolute; bottom: 1px; right: 2px; font-size: 10px; color: #ffeb3b; text-shadow: 1px 1px 0 #000; pointer-events: none; }
     .slot-num { position: absolute; top: 1px; left: 2px; font-size: 8px; color: #ccc; text-shadow: 1px 1px 0 #000; pointer-events: none; }
 
     #cursor-item {
       position: absolute; width: 36px; height: 36px; pointer-events: none; z-index: 1000;
-      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      display: none; flex-direction: column; align-items: center; justify-content: center;
       transform: translate(-50%, -50%);
     }
 
@@ -274,6 +276,128 @@
     44: "Bedrock", 45: "Meşale"
   };
 
+  function getToolColor(t) {
+    if ([16, 18, 28, 32].includes(t)) return '#b58953';
+    if ([17, 19, 29, 33].includes(t)) return '#8a8a8a';
+    if ([23, 26, 30, 34].includes(t)) return '#e0e0e0';
+    if ([36, 37, 38, 39].includes(t)) return '#ffd700';
+    return '#00e5ff';
+  }
+
+  function getItemSVG(t) {
+    if (t === ITEMS.GRASS) {
+      return `<svg class="item-svg" viewBox="0 0 16 16"><rect width="16" height="16" fill="#866043"/><rect width="16" height="5" fill="#567d46"/><rect x="2" y="3" width="3" height="2" fill="#3c6428"/><rect x="10" y="3" width="4" height="2" fill="#3c6428"/></svg>`;
+    }
+    if (t === ITEMS.DIRT) {
+      return `<svg class="item-svg" viewBox="0 0 16 16"><rect width="16" height="16" fill="#866043"/><rect x="2" y="2" width="3" height="2" fill="#6e4b2e"/><rect x="10" y="5" width="3" height="3" fill="#6e4b2e"/><rect x="4" y="10" width="4" height="2" fill="#6e4b2e"/></svg>`;
+    }
+    if (t === ITEMS.STONE) {
+      return `<svg class="item-svg" viewBox="0 0 16 16"><rect width="16" height="16" fill="#737373"/><rect x="1" y="2" width="5" height="3" fill="#595959"/><rect x="8" y="4" width="6" height="4" fill="#595959"/><rect x="2" y="10" width="6" height="4" fill="#595959"/></svg>`;
+    }
+    if (t === ITEMS.WOOD) {
+      return `<svg class="item-svg" viewBox="0 0 16 16"><rect width="16" height="16" fill="#6e5030"/><rect width="3" height="16" fill="#4a351d"/><rect x="13" width="3" height="16" fill="#4a351d"/><rect x="6" y="3" width="2" height="10" fill="#4a351d"/></svg>`;
+    }
+    if (t === ITEMS.LEAVES) {
+      return `<svg class="item-svg" viewBox="0 0 16 16"><rect width="16" height="16" fill="#2f691c"/><rect x="2" y="2" width="4" height="4" fill="#3d8526"/><rect x="9" y="3" width="4" height="4" fill="#3d8526"/><rect x="4" y="10" width="5" height="4" fill="#3d8526"/></svg>`;
+    }
+    if (t === ITEMS.PLANK) {
+      return `<svg class="item-svg" viewBox="0 0 16 16"><rect width="16" height="16" fill="#b58953"/><rect y="4" width="16" height="1" fill="#8a6538"/><rect y="8" width="16" height="1" fill="#8a6538"/><rect y="12" width="16" height="1" fill="#8a6538"/></svg>`;
+    }
+    if (t === ITEMS.CRAFTING_TABLE) {
+      return `<svg class="item-svg" viewBox="0 0 16 16"><rect width="16" height="16" fill="#9c6a3b"/><rect width="16" height="4" fill="#c49a6c"/><rect x="3" y="6" width="4" height="8" fill="#6e4726"/><rect x="9" y="6" width="4" height="8" fill="#6e4726"/></svg>`;
+    }
+    if (t === ITEMS.FURNACE) {
+      return `<svg class="item-svg" viewBox="0 0 16 16"><rect width="16" height="16" fill="#545454"/><rect x="4" y="3" width="8" height="3" fill="#222"/><rect x="5" y="9" width="6" height="5" fill="#ff5500"/></svg>`;
+    }
+    if (t === ITEMS.COAL_ORE) {
+      return `<svg class="item-svg" viewBox="0 0 16 16"><rect width="16" height="16" fill="#737373"/><rect x="3" y="3" width="3" height="3" fill="#1a1a1a"/><rect x="9" y="5" width="4" height="3" fill="#1a1a1a"/><rect x="4" y="10" width="4" height="3" fill="#1a1a1a"/></svg>`;
+    }
+    if (t === ITEMS.IRON_ORE) {
+      return `<svg class="item-svg" viewBox="0 0 16 16"><rect width="16" height="16" fill="#737373"/><rect x="3" y="3" width="3" height="3" fill="#e6c8b0"/><rect x="9" y="5" width="4" height="3" fill="#e6c8b0"/><rect x="4" y="10" width="4" height="3" fill="#e6c8b0"/></svg>`;
+    }
+    if (t === ITEMS.GOLD_ORE) {
+      return `<svg class="item-svg" viewBox="0 0 16 16"><rect width="16" height="16" fill="#737373"/><rect x="3" y="3" width="3" height="3" fill="#ffd700"/><rect x="9" y="5" width="4" height="3" fill="#ffd700"/><rect x="4" y="10" width="4" height="3" fill="#ffd700"/></svg>`;
+    }
+    if (t === ITEMS.DIAMOND_ORE) {
+      return `<svg class="item-svg" viewBox="0 0 16 16"><rect width="16" height="16" fill="#737373"/><rect x="3" y="3" width="3" height="3" fill="#00ffff"/><rect x="9" y="5" width="4" height="3" fill="#00ffff"/><rect x="4" y="10" width="4" height="3" fill="#00ffff"/></svg>`;
+    }
+
+    if (t === ITEMS.STICK) {
+      return `<svg class="item-svg" viewBox="0 0 16 16"><rect x="3" y="11" width="2" height="2" fill="#7a522c"/><rect x="5" y="9" width="2" height="2" fill="#8b5a2b"/><rect x="7" y="7" width="2" height="2" fill="#7a522c"/><rect x="9" y="5" width="2" height="2" fill="#8b5a2b"/><rect x="11" y="3" width="2" height="2" fill="#7a522c"/></svg>`;
+    }
+    if (t === ITEMS.TORCH) {
+      return `<svg class="item-svg" viewBox="0 0 16 16"><rect x="7" y="6" width="2" height="9" fill="#8b5a2b"/><rect x="6" y="2" width="4" height="4" fill="#ff9800"/><rect x="7" y="3" width="2" height="2" fill="#fff176"/></svg>`;
+    }
+    if (t === ITEMS.COAL) {
+      return `<svg class="item-svg" viewBox="0 0 16 16"><rect x="4" y="4" width="8" height="8" fill="#222"/><rect x="5" y="3" width="6" height="10" fill="#222"/><rect x="5" y="5" width="3" height="3" fill="#444"/></svg>`;
+    }
+    if (t === ITEMS.IRON_INGOT || t === ITEMS.GOLD_INGOT) {
+      const c = t === ITEMS.GOLD_INGOT ? '#ffd700' : '#dcdcdc';
+      const h = t === ITEMS.GOLD_INGOT ? '#fff59d' : '#ffffff';
+      return `<svg class="item-svg" viewBox="0 0 16 16"><rect x="2" y="6" width="12" height="5" fill="${c}"/><rect x="3" y="5" width="10" height="2" fill="${h}"/></svg>`;
+    }
+    if (t === ITEMS.DIAMOND) {
+      return `<svg class="item-svg" viewBox="0 0 16 16"><rect x="5" y="2" width="6" height="3" fill="#00e5ff"/><rect x="3" y="5" width="10" height="4" fill="#00e5ff"/><rect x="5" y="9" width="6" height="3" fill="#00b8d4"/><rect x="7" y="12" width="2" height="2" fill="#00b8d4"/><rect x="5" y="4" width="3" height="2" fill="#b2ebf2"/></svg>`;
+    }
+    if (t === ITEMS.RAW_MEAT || t === ITEMS.COOKED_MEAT) {
+      const c = t === ITEMS.COOKED_MEAT ? '#8d4925' : '#e57373';
+      return `<svg class="item-svg" viewBox="0 0 16 16"><rect x="3" y="4" width="10" height="8" fill="${c}"/><rect x="11" y="9" width="3" height="3" fill="#fff"/></svg>`;
+    }
+
+    if ([ITEMS.WOODEN_PICKAXE, ITEMS.STONE_PICKAXE, ITEMS.IRON_PICKAXE, ITEMS.GOLD_PICKAXE, ITEMS.DIAMOND_PICKAXE].includes(t)) {
+      const col = getToolColor(t);
+      return `<svg class="item-svg" viewBox="0 0 16 16">
+        <rect x="3" y="11" width="2" height="2" fill="#8b5a2b"/>
+        <rect x="5" y="9" width="2" height="2" fill="#8b5a2b"/>
+        <rect x="7" y="7" width="2" height="2" fill="#8b5a2b"/>
+        <rect x="9" y="5" width="2" height="2" fill="#8b5a2b"/>
+        <rect x="5" y="2" width="7" height="2" fill="${col}"/>
+        <rect x="3" y="4" width="3" height="3" fill="${col}"/>
+        <rect x="11" y="4" width="3" height="3" fill="${col}"/>
+      </svg>`;
+    }
+
+    if ([ITEMS.WOODEN_AXE, ITEMS.STONE_AXE, ITEMS.IRON_AXE, ITEMS.GOLD_AXE, ITEMS.DIAMOND_AXE].includes(t)) {
+      const col = getToolColor(t);
+      return `<svg class="item-svg" viewBox="0 0 16 16">
+        <rect x="3" y="11" width="2" height="2" fill="#8b5a2b"/>
+        <rect x="5" y="9" width="2" height="2" fill="#8b5a2b"/>
+        <rect x="7" y="7" width="2" height="2" fill="#8b5a2b"/>
+        <rect x="8" y="2" width="5" height="6" fill="${col}"/>
+        <rect x="6" y="3" width="2" height="4" fill="${col}"/>
+      </svg>`;
+    }
+
+    if ([ITEMS.WOODEN_SWORD, ITEMS.STONE_SWORD, ITEMS.IRON_SWORD, ITEMS.GOLD_SWORD, ITEMS.DIAMOND_SWORD].includes(t)) {
+      const col = getToolColor(t);
+      return `<svg class="item-svg" viewBox="0 0 16 16">
+        <rect x="2" y="12" width="2" height="2" fill="#6e4726"/>
+        <rect x="4" y="10" width="2" height="2" fill="#8b5a2b"/>
+        <rect x="3" y="8" width="5" height="5" fill="#555" opacity="0.6"/>
+        <rect x="6" y="8" width="2" height="2" fill="${col}"/>
+        <rect x="8" y="6" width="2" height="2" fill="${col}"/>
+        <rect x="10" y="4" width="2" height="2" fill="${col}"/>
+        <rect x="12" y="2" width="2" height="2" fill="${col}"/>
+      </svg>`;
+    }
+
+    if ([ITEMS.WOODEN_SHOVEL, ITEMS.STONE_SHOVEL, ITEMS.IRON_SHOVEL, ITEMS.GOLD_SHOVEL, ITEMS.DIAMOND_SHOVEL].includes(t)) {
+      const col = getToolColor(t);
+      return `<svg class="item-svg" viewBox="0 0 16 16">
+        <rect x="3" y="11" width="2" height="2" fill="#8b5a2b"/>
+        <rect x="5" y="9" width="2" height="2" fill="#8b5a2b"/>
+        <rect x="7" y="7" width="2" height="2" fill="#8b5a2b"/>
+        <rect x="9" y="2" width="5" height="5" fill="${col}"/>
+      </svg>`;
+    }
+
+    if ([ITEMS.DIAMOND_HELMET, ITEMS.DIAMOND_CHESTPLATE, ITEMS.DIAMOND_LEGGINGS, ITEMS.DIAMOND_BOOTS].includes(t)) {
+      return `<svg class="item-svg" viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="10" fill="#00e5ff"/><rect x="6" y="7" width="4" height="6" fill="#00838f"/></svg>`;
+    }
+
+    return `<svg class="item-svg" viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="12" fill="#aaa"/></svg>`;
+  }
+
   const BLOCK_HARDNESS = {
     [ITEMS.DIRT]: 10, [ITEMS.GRASS]: 10, [ITEMS.LEAVES]: 5,
     [ITEMS.WOOD]: 20, [ITEMS.PLANK]: 20, [ITEMS.CRAFTING_TABLE]: 20,
@@ -289,6 +413,7 @@
   function resizeCanvas() {
     canvas.width = window.innerWidth;
     canvas.height = window.innerHeight;
+    ctx.imageSmoothingEnabled = false;
   }
   window.addEventListener('resize', resizeCanvas);
   resizeCanvas();
@@ -699,6 +824,10 @@
   function updateInputPos(clientX, clientY) {
     mousePos.x = clientX;
     mousePos.y = clientY;
+    if (cursorItem) {
+      cursorElem.style.left = clientX + 'px';
+      cursorElem.style.top = clientY + 'px';
+    }
   }
 
   canvas.addEventListener('touchstart', e => {
@@ -732,7 +861,7 @@
         active.count--;
         if (active.count <= 0) inventory[selectedHotbar] = null;
       }
-      renderAllUI();
+      refreshActiveUI();
     }
   });
 
@@ -776,7 +905,7 @@
           active.count--;
           if (active.count <= 0) inventory[selectedHotbar] = null;
         }
-        renderAllUI();
+        refreshActiveUI();
       }
     }
   });
@@ -784,6 +913,8 @@
   function updateCursorItemUI() {
     if (cursorItem && (cursorItem.count > 0 || cursorItem.maxDurability)) {
       cursorElem.style.display = 'flex';
+      cursorElem.style.left = mousePos.x + 'px';
+      cursorElem.style.top = mousePos.y + 'px';
       cursorElem.innerHTML = renderItemSlot(cursorItem);
     } else {
       cursorItem = null;
@@ -925,16 +1056,17 @@
       if (a.health <= 0) {
         addInventoryItem(ITEMS.RAW_MEAT, 2);
         animals.splice(idx, 1);
-        renderAllUI();
+        refreshActiveUI();
       }
     });
   }
 
   function updateParticles() {
-    particles.forEach((p, idx) => {
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
       p.x += p.vx; p.y += p.vy; p.vy += 0.2; p.life--;
-      if (p.life <= 0) particles.splice(idx, 1);
-    });
+      if (p.life <= 0) particles.splice(i, 1);
+    }
   }
 
   function spawnBlockParticles(bx, by, type) {
@@ -1048,8 +1180,8 @@
 
   function drawPixelBlock(t, x, y, size) {
     ctx.save();
-    ctx.translate(x, y);
-    let s = size / 16;
+    ctx.translate(Math.floor(x), Math.floor(y));
+    let s = Math.max(1, Math.floor(size / 16));
 
     if (t === ITEMS.GRASS) {
       ctx.fillStyle = '#567d46'; ctx.fillRect(0, 0, size, size);
@@ -1087,15 +1219,15 @@
     else if (t === ITEMS.PLANK) {
       ctx.fillStyle = '#b58953'; ctx.fillRect(0, 0, size, size);
       ctx.fillStyle = '#8a6538';
-      ctx.fillRect(0, s*3.9, size, s*0.2); ctx.fillRect(0, s*7.9, size, s*0.2);
+      ctx.fillRect(0, s*4, size, s); ctx.fillRect(0, s*8, size, s);
     }
     else if (t === ITEMS.STICK) {
-      ctx.fillStyle = '#7a522c'; ctx.fillRect(size*0.4, size*0.1, size*0.2, size*0.8);
+      ctx.fillStyle = '#7a522c'; ctx.fillRect(s*6, s*2, s*3, s*12);
     }
     else if (t === ITEMS.TORCH) {
-      ctx.fillStyle = '#7a522c'; ctx.fillRect(size*0.4, size*0.5, size*0.2, size*0.5);
-      ctx.fillStyle = '#ffaa00'; ctx.fillRect(size*0.3, size*0.2, size*0.4, size*0.4);
-      ctx.fillStyle = '#ffff00'; ctx.fillRect(size*0.4, size*0.3, size*0.2, size*0.2);
+      ctx.fillStyle = '#7a522c'; ctx.fillRect(s*6, s*8, s*3, s*8);
+      ctx.fillStyle = '#ffaa00'; ctx.fillRect(s*5, s*3, s*5, s*5);
+      ctx.fillStyle = '#ffff00'; ctx.fillRect(s*6, s*4, s*3, s*3);
     }
     else if (t === ITEMS.CRAFTING_TABLE) {
       ctx.fillStyle = '#9c6a3b'; ctx.fillRect(0, 0, size, size);
@@ -1125,11 +1257,6 @@
       ctx.fillStyle = t === ITEMS.RAW_MEAT ? '#ff6666' : '#8b4513';
       ctx.fillRect(s*3, s*3, s*10, s*10);
     }
-    else if (t.toString().includes('PICKAXE') || t.toString().includes('AXE') || t.toString().includes('SWORD') || t.toString().includes('SHOVEL')) {
-      ctx.fillStyle = '#8c6842'; ctx.fillRect(size*0.3, size*0.3, s*2, size*0.7);
-      ctx.fillStyle = t.toString().includes('IRON') ? '#dcdcdc' : '#808080';
-      ctx.fillRect(size*0.1, size*0.1, size*0.8, s*3);
-    }
     else {
       ctx.fillStyle = '#aaaaaa'; ctx.fillRect(0, 0, size, size);
     }
@@ -1141,10 +1268,17 @@
     if (!item) return `<span class="${num ? 'slot-num' : ''}">${num ? num : ''}</span>`;
     return `
       ${num ? `<span class="slot-num">${num}</span>` : ''}
-      <div style="font-size:16px;">📦</div>
-      <div style="font-size:6px; pointer-events:none;">${ITEM_NAMES[item.type]}</div>
+      ${getItemSVG(item.type)}
+      <div class="item-label">${ITEM_NAMES[item.type] || ''}</div>
       ${item.maxDurability ? '' : `<span class="item-count">${item.count}</span>`}
     `;
+  }
+
+  function refreshActiveUI() {
+    renderHotbar();
+    if (isInvOpen) renderInventoryUI();
+    if (isTableOpen) renderCrafting3UI();
+    if (isFurnaceOpen) renderFurnaceUI();
   }
 
   function renderAllUI() {
@@ -1295,15 +1429,23 @@
   }
 
   function getFirstBlockInLine(startX, startY, targetX, targetY) {
-    let dx = targetX - startX, dy = targetY - startY;
-    let steps = Math.max(Math.abs(dx), Math.abs(dy)) * 3;
-    if (steps === 0) return { x: Math.floor(targetX / BLOCK_SIZE), y: Math.floor(targetY / BLOCK_SIZE) };
+    const maxReach = BLOCK_SIZE * 8;
+    let dx = targetX - startX;
+    let dy = targetY - startY;
+    const dist = Math.hypot(dx, dy);
+    if (dist > maxReach && dist > 0) {
+      dx = (dx / dist) * maxReach;
+      dy = (dy / dist) * maxReach;
+    }
+    const clampedTargetX = startX + dx;
+    const clampedTargetY = startY + dy;
+    let steps = Math.min(40, Math.max(1, Math.ceil(Math.min(dist, maxReach) / 16)));
     for (let i = 1; i <= steps; i++) {
       let curX = Math.floor((startX + (dx * (i / steps))) / BLOCK_SIZE);
       let curY = Math.floor((startY + (dy * (i / steps))) / BLOCK_SIZE);
       if (getBlock(curX, curY) !== ITEMS.AIR) return { x: curX, y: curY };
     }
-    return { x: Math.floor(targetX / BLOCK_SIZE), y: Math.floor(targetY / BLOCK_SIZE) };
+    return { x: Math.floor(clampedTargetX / BLOCK_SIZE), y: Math.floor(clampedTargetY / BLOCK_SIZE) };
   }
 
   function handleMiningAndAttacking() {
@@ -1323,7 +1465,7 @@
         addInventoryItem(ITEMS.RAW_MEAT, 2);
         let idx = animals.indexOf(hitAnimal);
         if (idx !== -1) animals.splice(idx, 1);
-        renderAllUI();
+        refreshActiveUI();
       }
       return;
     }
@@ -1358,7 +1500,7 @@
         if (active.durability <= 0) inventory[selectedHotbar] = null;
       }
       setBlock(bx, by, ITEMS.AIR);
-      renderAllUI();
+      refreshActiveUI();
     }
   }
 
@@ -1367,15 +1509,18 @@
     clouds.forEach(c => {
       c.x += c.speed;
       if (c.x > canvas.width + 200) c.x = -200;
+      const cx = Math.floor(c.x);
+      const cy = Math.floor(c.y);
       ctx.beginPath();
-      ctx.arc(c.x, c.y, 25, 0, Math.PI * 2);
-      ctx.arc(c.x + 25, c.y - 10, 30, 0, Math.PI * 2);
-      ctx.arc(c.x + 55, c.y, 25, 0, Math.PI * 2);
+      ctx.arc(cx, cy, 25, 0, Math.PI * 2);
+      ctx.arc(cx + 25, cy - 10, 30, 0, Math.PI * 2);
+      ctx.arc(cx + 55, cy, 25, 0, Math.PI * 2);
       ctx.fill();
     });
   }
 
   function draw() {
+    ctx.imageSmoothingEnabled = false;
     let targetCamX = player.x + player.width / 2 - canvas.width / 2;
     let targetCamY = player.y + player.height / 2 - canvas.height / 2;
     camX += (targetCamX - camX) * 0.1;
@@ -1402,7 +1547,7 @@
           if (currentMiningBlock === `${x},${y}` && miningProgress > 0) {
             let crackPct = miningProgress / (BLOCK_HARDNESS[t] || 20);
             ctx.fillStyle = `rgba(0, 0, 0, ${crackPct * 0.6})`;
-            ctx.fillRect(x * BLOCK_SIZE - camX, y * BLOCK_SIZE - camY, BLOCK_SIZE, BLOCK_SIZE);
+            ctx.fillRect(Math.floor(x * BLOCK_SIZE - camX), Math.floor(y * BLOCK_SIZE - camY), BLOCK_SIZE, BLOCK_SIZE);
           }
         }
       }
@@ -1412,16 +1557,16 @@
 
     animals.forEach(a => {
       ctx.fillStyle = a.type === 'COW' ? '#6e4726' : '#ffffff';
-      ctx.fillRect(a.x - camX, a.y - camY, a.width, a.height);
+      ctx.fillRect(Math.floor(a.x - camX), Math.floor(a.y - camY), a.width, a.height);
     });
 
     ctx.fillStyle = playerColor;
-    ctx.fillRect(player.x - camX, player.y - camY, player.width, player.height);
+    ctx.fillRect(Math.floor(player.x - camX), Math.floor(player.y - camY), player.width, player.height);
 
     for (let pid in remotePlayers) {
       let rp = remotePlayers[pid];
       ctx.fillStyle = rp.color || '#2196F3';
-      ctx.fillRect(rp.x - camX, rp.y - camY, player.width, player.height);
+      ctx.fillRect(Math.floor(rp.x - camX), Math.floor(rp.y - camY), player.width, player.height);
     }
 
     ctx.fillStyle = `rgba(5, 5, 20, ${Math.max(0, 0.85 - (dayCycle * 0.9))})`;
